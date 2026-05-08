@@ -1,0 +1,79 @@
+[
+  {
+    "id": 1,
+    "name": "iPhone 15 Pro",
+    "price": 999.99,
+    "icon": "📱",
+    "description": "Teléfono inteligente de última generación con cámara avanzada",
+    "techDesc": "color: blanco; cpu: A17; ram: 8GB",
+    "stock": 5,
+    "images": ["../images/product1.svg"],
+    "onSale": false
+  },
+  {
+    "id": 2,
+    "name": "MacBook Pro M3",
+    "price": 1899.99,
+    "icon": "💻",
+    "description": "Laptop ultrapoderosa para profesionales y creadores",
+    "techDesc": "color: gris; cpu: M3; ram: 16GB",
+    "stock": 3,
+    "images": ["../images/product2.svg"],
+    "onSale": false
+  },
+  {
+    "id": 3,
+    "name": "iPad Air",
+    "price": 599.99,
+    "icon": "📲",
+    "description": "Tablet versátil para trabajo y entretenimiento",
+    "techDesc": "color: blanco; almacenamiento: 256GB",
+    "stock": 8,
+    "images": ["../images/product3.svg","../images/product1b.svg","../images/product1c.svg"],
+    "onSale": false
+  },
+  {
+    "id": 4,
+    "name": "Auriculares Pro",
+    "price": 199.99,
+    "icon": "🎧",
+    "description": "Auriculares con cancelación de ruido",
+    "techDesc": "color: negro; wireless; bateria: 40h",
+    "stock": 12,
+    "images": ["../images/product4.svg"],
+    "onSale": false
+  },
+  {
+    "id": 5,
+    "name": "Reloj Smart X",
+    "price": 249.99,
+    "icon": "⌚",
+    "description": "Reloj inteligente con monitorización de salud",
+    "techDesc": "color: blanco; bluetooth; gps",
+    "stock": 7,
+    "images": ["../images/product5.svg"],
+    "onSale": false
+  },
+  {
+    "id": 6,
+    "name": "Cámara 4K",
+    "price": 799.99,
+    "icon": "📷",
+    "description": "Cámara compacta con grabación 4K",
+    "techDesc": "resolucion: 4k; color: negro; lente: 24mm",
+    "stock": 4,
+    "images": ["../images/product6.svg"],
+    "onSale": false
+  },
+  {
+    "id": 7,
+    "name": "Altavoz Bluetooth",
+    "price": 129.99,
+    "icon": "🔊",
+    "description": "Altavoz portátil resistente al agua",
+    "techDesc": "color: blanco; bluetooth; resistencia agua",
+    "stock": 10,
+    "images": ["../images/product7.svg"],
+    "onSale": false
+  }
+]

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnóstico - TechStore</title>
+    <style>
+        body { font-family: Arial; background: #f5f5f5; padding: 2rem; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        h1 { color: #333; }
+        .status { padding: 1rem; margin: 1rem 0; border-radius: 8px; font-weight: bold; }
+        .ok { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .warning { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        code { background: #f4f4f4; padding: 0.5rem 1rem; border-radius: 4px; display: block; margin: 0.5rem 0; font-family: monospace; }
+        .button { padding: 0.8rem 1.5rem; background: #667eea; color: white; border: none; border-radius: 6px; cursor: pointer; margin: 0.5rem; }
+        .button:hover { background: #5568d3; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Diagnóstico - TechStore</h1>
+        
+        <div id="diagnosis"></div>
+        
+        <button class="button" onclick="location.href='index.html'">Volver a la tienda</button>
+        <button class="button" onclick="location.reload()">Recargar diagnóstico</button>
+    </div>
+
+    <script>
+        const diagnosis = document.getElementById('diagnosis');
+        
+        function addStatus(title, isOk, message) {
+            const statusClass = isOk ? 'ok' : 'error';
+            const symbol = isOk ? '✅' : '❌';
+            diagnosis.innerHTML += `<div class="status ${statusClass}">${symbol} ${title}<br><small>${message}</small></div>`;
+        }
+        
+        function addInfo(message) {
+            diagnosis.innerHTML += `<div class="status info">ℹ️ ${message}</div>`;
+        }
+        
+        function addWarning(message) {
+            diagnosis.innerHTML += `<div class="status warning">⚠️ ${message}</div>`;
+        }
+
+        // Verificaciones
+        diagnosis.innerHTML = '<h2>Verificando...</h2>';
+        
+        // 1. Verificar HTML
+        setTimeout(() => {
+            const elementosRequeridos = [
+                'adminBtn', 'cartIcon', 'productsGrid', 'cartModal',
+                'passwordModal', 'adminModal', 'toast', 'quickViewModal'
+            ];
+            
+            let todosExisten = true;
+            let faltantes = [];
+            
+            elementosRequeridos.forEach(id => {
+                if (!document.getElementById(id)) {
+                    todosExisten = false;
+                    faltantes.push(id);
+                }
+            });
+            
+            diagnosis.innerHTML += '<h2>1. Elementos HTML</h2>';
+            addStatus('HTML', todosExisten, `Elementos encontrados: ${elementosRequeridos.length}, Faltantes: ${faltantes.join(', ') || 'Ninguno'}`);
+            
+            // 2. Verificar scripts
+            diagnosis.innerHTML += '<h2>2. Scripts</h2>';
+            addStatus('Firebase App SDK', typeof firebase !== 'undefined' && firebase.app, 'Firebase SDK cargado correctamente');
+            addStatus('Firebase Database', typeof firebase !== 'undefined' && firebase.database, 'Firebase Database SDK cargado');
+            addStatus('main.js', typeof init === 'function', 'main.js cargado y listo');
+            
+            // 3. Verificar localStorage
+            diagnosis.innerHTML += '<h2>3. Almacenamiento Local</h2>';
+            try {
+                localStorage.setItem('test', 'test');
+                localStorage.removeItem('test');
+                addStatus('localStorage', true, 'localStorage disponible');
+                
+                const products = localStorage.getItem('products');
+                addInfo(`Productos guardados: ${products ? 'Sí' : 'No'}`);
+                
+                const cart = localStorage.getItem('cart');
+                addInfo(`Carrito guardado: ${cart ? 'Sí' : 'No'}`);
+            } catch (e) {
+                addStatus('localStorage', false, e.message);
+            }
+            
+            // 4. Verificar Firebase Config
+            diagnosis.innerHTML += '<h2>4. Configuración Firebase</h2>';
+            if (typeof firebaseConfig !== 'undefined') {
+                const configured = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes('TU_');
+                if (configured) {
+                    addStatus('Firebase Config', true, 'Credenciales configuradas correctamente');
+                } else {
+                    addWarning('Credenciales de Firebase no configuradas. Los datos NO se sincronizarán con la nube, pero la tienda funcionará localmente.');
+                    addInfo('Para activar sincronización: edita js/firebase-config.js con tus credenciales reales.');
+                }
+            } else {
+                addStatus('Firebase Config', false, 'firebase-config.js no se cargó');
+            }
+            
+            // 5. Verificar funciones principales
+            diagnosis.innerHTML += '<h2>5. Funciones JavaScript</h2>';
+            const funciones = ['init', 'renderProducts', 'addToCart', 'openAdminModal', 'checkPassword'];
+            funciones.forEach(fn => {
+                addStatus(`Función ${fn}()`, typeof window[fn] === 'function', `${typeof window[fn]}`);
+            });
+            
+            // 6. Recomendaciones
+            diagnosis.innerHTML += '<h2>6. Siguiente Paso</h2>';
+            if (faltantes.length > 0) {
+                addWarning(`Faltan elementos HTML: ${faltantes.join(', ')}`);
+            } else if (typeof firebaseConfig !== 'undefined' && !firebaseConfig.apiKey.includes('TU_')) {
+                addInfo('Todo está correctamente configurado. La tienda debería funcionar normalmente.');
+            } else {
+                addInfo('Para sincronizar datos en tiempo real con la nube, configura Firebase con tus credenciales.');
+            }
+            
+        }, 100);
+    </script>
+</body>
+</html>

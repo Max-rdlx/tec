@@ -1,0 +1,456 @@
+// DEFAULT PRODUCTS with images array, techDesc and onSale flag
+const DEFAULT_PRODUCTS = [
+    { id: 1, name: "iPhone 15 Pro", price: 999.99, icon: "📱", description: "Teléfono inteligente de última generación con cámara avanzada", techDesc: "color: blanco; cpu: A17; ram: 8GB", stock: 5, images: ['images/product1.svg'], onSale: false },
+    { id: 2, name: "MacBook Pro M3", price: 1899.99, icon: "💻", description: "Laptop ultrapoderosa para profesionales y creadores", techDesc: "color: gris; cpu: M3; ram: 16GB", stock: 3, images: ['images/product2.svg'], onSale: false },
+    { id: 3, name: "iPad Air", price: 599.99, icon: "📲", description: "Tablet versátil para trabajo y entretenimiento", techDesc: "color: blanco; almacenamiento: 256GB", stock: 8, images: ['images/product3.svg'], onSale: false },
+    { id: 4, name: "Auriculares Pro", price: 199.99, icon: "🎧", description: "Auriculares con cancelación de ruido", techDesc: "color: negro; wireless; bateria: 40h", stock: 12, images: ['images/product4.svg'], onSale: false },
+    { id: 5, name: "Reloj Smart X", price: 249.99, icon: "⌚", description: "Reloj inteligente con monitorización de salud", techDesc: "color: blanco; bluetooth; gps", stock: 7, images: ['images/product5.svg'], onSale: false },
+    { id: 6, name: "Cámara 4K", price: 799.99, icon: "📷", description: "Cámara compacta con grabación 4K", techDesc: "resolucion: 4k; color: negro; lente: 24mm", stock: 4, images: ['images/product6.svg'], onSale: false },
+    { id: 7, name: "Altavoz Bluetooth", price: 129.99, icon: "🔊", description: "Altavoz portátil resistente al agua", techDesc: "color: blanco; bluetooth; resistencia agua", stock: 10, images: ['images/product7.svg'], onSale: false }
+];
+// State
+let products = [];
+let cart = [];
+
+// Initialize
+function init() {
+    loadProducts();
+    loadCart();
+    loadHistories();
+    renderProducts();
+    updateCartUI();
+    setupEventListeners();
+    // comprobar expiraciones cada 30 segundos
+    removeExpiredProducts();
+    setInterval(removeExpiredProducts, 30000);
+}
+
+// Storage
+function loadProducts() {
+    const stored = localStorage.getItem('products');
+    products = stored ? JSON.parse(stored) : DEFAULT_PRODUCTS;
+    // Normalize: ensure images array exists
+    products = products.map(p => {
+        if (!p.images) p.images = p.image ? [p.image] : (p.images || ['images/placeholder.svg']);
+        if (!p.techDesc) p.techDesc = p.techDesc || '';
+        return p;
+    });
+}
+
+function saveProducts() {
+    localStorage.setItem('products', JSON.stringify(products));
+}
+
+function loadCart() {
+    const stored = localStorage.getItem('cart');
+    cart = stored ? JSON.parse(stored) : [];
+}
+
+function saveCart() {
+    localStorage.setItem('cart', JSON.stringify(cart));
+}
+
+// Render
+function renderProducts() {
+    const grid = document.getElementById('productsGrid');
+    if (!grid) return;
+
+    const globalTerm = document.getElementById('globalSearch')?.value.trim().toLowerCase();
+    const visible = globalTerm ? products.filter(p => (p.name + ' ' + p.description + ' ' + (p.techDesc||'')).toLowerCase().includes(globalTerm) || String(p.price).includes(globalTerm)) : products;
+
+    grid.innerHTML = visible.map(product => {
+        const stockClass = product.stock === 0 ? 'out-of-stock' : product.stock <= 3 ? 'low-stock' : '';
+        const saleBadge = product.onSale ? '<div style="position:absolute;left:12px;top:12px;background:#ff6b6b;color:white;padding:6px 8px;border-radius:6px;font-weight:700;font-size:0.8rem;">Oferta</div>' : '';
+        const mainImg = (product.images && product.images.length > 0) ? product.images[0] : 'images/placeholder.svg';
+        const imgTag = mainImg ? `<img src="${mainImg}" alt="${product.name}" style="width:100%;height:200px;object-fit:cover;display:block;">` : `<div class="product-image">${product.icon}</div>`;
+        // compute price with discount
+        const discount = product.discountPercent ? Number(product.discountPercent) : 0;
+        const discountedPrice = discount > 0 ? (product.price * (1 - discount / 100)) : product.price;
+        const priceHtml = discount > 0 ? `<div><span style="text-decoration:line-through;color:#999;margin-right:8px;">$${product.price.toFixed(2)}</span><span style="font-weight:700;color:#333;">$${discountedPrice.toFixed(2)}</span></div>` : `<div style="font-weight:700;color:#333;">$${product.price.toFixed(2)}</div>`;
+
+        return `
+            <div class="product-card ${stockClass}" style="position:relative;">
+                ${saleBadge}
+                ${imgTag}
+                <div class="product-info">
+                    <div class="product-name">${product.name}</div>
+                    <div class="product-description">${product.description}</div>
+                    <div style="margin-bottom: 0.5rem; font-size: 0.85rem; color: #667eea; font-weight: 600;">
+                        📦 Stock: <span id="stock-${product.id}">${product.stock}</span>
+                    </div>
+                    <div class="product-price">${priceHtml}</div>
+                    <div class="product-buttons">
+                        <button class="add-to-cart-btn ${product.stock === 0 ? 'disabled' : ''}" onclick="addToCart(${product.id})" ${product.stock === 0 ? 'disabled' : ''}>${product.stock === 0 ? '❌ Agotado' : '<i class="ri-shopping-bag-add-line"></i> Agregar'}</button>
+                        <button class="btn-save" onclick="openQuickView(${product.id})">Ver más info</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Cart logic
+async function addToCart(productId) {
+    const product = products.find(p => p.id === productId);
+    const cartItem = cart.find(item => item.id === productId);
+    if (!product) return;
+    if (product.stock <= 0) { showToast('Producto sin stock disponible', 'error'); return; }
+    const currentQuantity = cartItem ? cartItem.quantity : 0;
+    if (currentQuantity >= product.stock) { showToast(`Solo hay ${product.stock} disponibles`, 'error'); return; }
+    if (cartItem) cartItem.quantity++; else cart.push({ ...product, quantity: 1 });
+    product.stock--;
+    saveCart(); saveProducts(); updateCartUI(); renderProducts(); showToast('Producto agregado al carrito');
+}
+
+function updateQuantity(productId, delta) {
+    const cartItem = cart.find(item => item.id === productId);
+    const product = products.find(p => p.id === productId);
+    if (cartItem && product) {
+        const newQuantity = cartItem.quantity + delta;
+        if (delta > 0) {
+            if (product.stock <= 0) { showToast('No hay stock disponible', 'error'); return; }
+            cartItem.quantity++; product.stock--;
+        } else if (newQuantity > 0) { cartItem.quantity--; product.stock++; }
+        else { cart = cart.filter(item => item.id !== productId); product.stock++; }
+        saveCart(); saveProducts(); updateCartUI(); renderProducts();
+    }
+}
+
+function removeFromCart(productId) {
+    const cartItem = cart.find(item => item.id === productId);
+    const product = products.find(p => p.id === productId);
+    if (cartItem && product) product.stock += cartItem.quantity;
+    cart = cart.filter(item => item.id !== productId);
+    saveCart(); saveProducts(); updateCartUI(); renderProducts();
+}
+
+function updateCartUI() {
+    const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+    document.getElementById('cartCount').textContent = count;
+    const cartItems = document.getElementById('cartItems');
+    if (!cartItems) return;
+    if (cart.length === 0) cartItems.innerHTML = '<div class="empty-cart"><i class="ri-shopping-cart-empty-line"></i><p>Tu carrito está vacío</p></div>';
+    else cartItems.innerHTML = cart.map(item => `
+        <div class="cart-item">
+            <div class="cart-item-info">
+                <div class="cart-item-name">${item.name}</div>
+                <div class="cart-item-price">$${item.price.toFixed(2)}</div>
+            </div>
+            <div class="cart-item-quantity">
+                <button class="qty-btn" onclick="updateQuantity(${item.id}, -1)">−</button>
+                <span style="min-width: 30px; text-align: center;">${item.quantity}</span>
+                <button class="qty-btn" onclick="updateQuantity(${item.id}, 1)">+</button>
+            </div>
+            <button class="remove-btn" onclick="removeFromCart(${item.id})">Eliminar</button>
+        </div>
+    `).join('');
+    updateCartSummary();
+}
+
+function updateCartSummary() {
+    const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const tax = subtotal * 0.1; const total = subtotal + tax;
+    document.getElementById('subtotal').textContent = '$' + subtotal.toFixed(2);
+    document.getElementById('tax').textContent = '$' + tax.toFixed(2);
+    document.getElementById('total').textContent = '$' + total.toFixed(2);
+}
+
+// Admin
+async function readFilesAsDataURLs(files) {
+    const arr = Array.from(files || []).slice(0,4);
+    const promises = arr.map(f => new Promise((res, rej) => {
+        const reader = new FileReader();
+        reader.onload = () => res(reader.result);
+        reader.onerror = rej;
+        reader.readAsDataURL(f);
+    }));
+    return Promise.all(promises);
+}
+
+async function addProduct() {
+    const name = document.getElementById('productName').value.trim();
+    const price = parseFloat(document.getElementById('productPrice').value);
+    const stock = parseInt(document.getElementById('productStock').value);
+    const icon = document.getElementById('productIcon').value.trim();
+    const description = document.getElementById('productDescription').value.trim();
+    const techDesc = document.getElementById('productTechDesc')?.value.trim() || '';
+    const onSale = document.getElementById('productOnSale')?.checked || false;
+    if (!name || !price || isNaN(stock) || !icon || !description) { showToast('Por favor completa todos los campos', 'error'); return; }
+    if (stock < 0) { showToast('El stock no puede ser negativo', 'error'); return; }
+
+    // Leer 4 imágenes individuales (solo la primera es requerida)
+    let images = [];
+    const imageFiles = [];
+    for (let i = 1; i <= 4; i++) {
+        const fileInput = document.getElementById(`productImage${i}`);
+        if (fileInput && fileInput.files && fileInput.files.length > 0) {
+            imageFiles.push(fileInput.files[0]);
+        }
+    }
+    if (imageFiles.length > 0) {
+        try { images = await readFilesAsDataURLs(imageFiles); } catch (e) { console.error(e); showToast('Error leyendo imágenes', 'error'); }
+    }
+
+    const discountPercent = parseFloat(document.getElementById('productDiscountPercent')?.value) || 0;
+    const timeLimited = document.getElementById('productTimeLimited')?.checked || false;
+    const expireValue = parseInt(document.getElementById('productExpireValue')?.value) || 0;
+    const expireUnit = document.getElementById('productExpireUnit')?.value || 'minutes';
+    let expiresAt = null;
+    if (timeLimited && expireValue > 0) {
+        let ms = 0;
+        if (expireUnit === 'minutes') ms = expireValue * 60 * 1000;
+        if (expireUnit === 'hours') ms = expireValue * 60 * 60 * 1000;
+        if (expireUnit === 'days') ms = expireValue * 24 * 60 * 60 * 1000;
+        if (expireUnit === 'weeks') ms = expireValue * 7 * 24 * 60 * 60 * 1000;
+        expiresAt = Date.now() + ms;
+    }
+
+    const newProduct = { id: Math.max(...products.map(p => p.id), 0) + 1, name, price, stock, icon, description, techDesc, images: images.length ? images : ['images/placeholder.svg'], onSale, discountPercent, expiresAt };
+    products.push(newProduct); saveProducts(); renderProducts(); renderAdminProductsList();
+    // registrar en recientes
+    recentAdded.unshift({ id: newProduct.id, name: newProduct.name, image: newProduct.images && newProduct.images[0] || 'images/placeholder.svg', date: new Date().toISOString() });
+    recentAdded = recentAdded.slice(0, 50);
+    saveHistories();
+    // Clear form
+    document.getElementById('productName').value = ''; 
+    document.getElementById('productPrice').value = ''; 
+    document.getElementById('productStock').value = ''; 
+    document.getElementById('productIcon').value = ''; 
+    document.getElementById('productDescription').value = ''; 
+    for (let i = 1; i <= 4; i++) { 
+        const field = document.getElementById(`productImage${i}`); 
+        if (field) field.value = ''; 
+    }
+    document.getElementById('productTechDesc') && (document.getElementById('productTechDesc').value = '');
+    document.getElementById('productOnSale') && (document.getElementById('productOnSale').checked = false);
+    // limpiar campos de promoción
+    const discField = document.getElementById('productDiscountPercent'); 
+    if (discField) discField.value = '';
+    const timeField = document.getElementById('productTimeLimited'); 
+    if (timeField) timeField.checked = false;
+    const expireVal = document.getElementById('productExpireValue'); 
+    if (expireVal) expireVal.value = '';
+    const expireUnitField = document.getElementById('productExpireUnit'); 
+    if (expireUnitField) expireUnitField.value = 'minutes';
+    showToast('Producto agregado exitosamente');
+}
+
+function removeExpiredProducts() {
+    const now = Date.now();
+    const expired = products.filter(p => p.expiresAt && p.expiresAt <= now);
+    if (expired.length === 0) return;
+    const names = expired.map(e => e.name).join(', ');
+    products = products.filter(p => !(p.expiresAt && p.expiresAt <= now));
+    saveProducts(); renderProducts(); renderAdminProductsList();
+    showToast('Se eliminaron productos expirados: ' + names);
+}
+
+function deleteProduct(productId) {
+    if (!confirm('¿Estás seguro de que deseas eliminar este producto?')) return;
+    products = products.filter(p => p.id !== productId); saveProducts(); renderProducts(); renderAdminProductsList(); showToast('Producto eliminado');
+}
+
+function toggleSale(productId) {
+    const p = products.find(x => x.id === productId); if (!p) return; p.onSale = !p.onSale; saveProducts(); renderProducts(); renderAdminProductsList();
+}
+
+function renderAdminProductsList() {
+    const list = document.getElementById('adminProductsList'); if (!list) return;
+    const term = document.getElementById('adminSearch')?.value.trim().toLowerCase();
+    const visible = term ? products.filter(p => (p.name + ' ' + p.description + ' ' + (p.techDesc||'')).toLowerCase().includes(term)) : products;
+    if (visible.length === 0) { list.innerHTML = '<p style="text-align: center; color: #999;">No hay productos</p>'; return; }
+    list.innerHTML = visible.map(product => `
+        <div class="admin-product-item">
+            <div style="display:flex;gap:0.8rem;align-items:center;">
+                <img src="${product.images && product.images[0] ? product.images[0] : 'images/placeholder.svg'}" style="width:64px;height:48px;object-fit:cover;border-radius:6px;" />
+                <div class="admin-product-info">
+                    <div class="admin-product-name">${product.icon} ${product.name} ${product.onSale ? '• OFERTA' : ''}</div>
+                    <div class="admin-product-price">$${product.price.toFixed(2)}</div>
+                    <div style="font-size:0.85rem;color:#666;">${(product.techDesc||'')}</div>
+                    <div style="font-size:0.85rem;color:#333;margin-top:6px;">Descuento: ${product.discountPercent ? product.discountPercent + '%' : '0%'}</div>
+                    <div style="font-size:0.8rem;color:#999;">${product.expiresAt ? 'Expira: ' + new Date(product.expiresAt).toLocaleString() : ''}</div>
+                </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.6rem;margin:0 1rem;">
+                <label style="font-size:0.9rem;color:#666;">Stock:</label>
+                <div style="display:flex;gap:0.4rem;align-items:center;">
+                    <button style="background:#667eea;color:white;border:none;width:28px;height:28px;border-radius:4px;cursor:pointer;font-weight:600;" onclick="changeStock(${product.id}, -1)">−</button>
+                    <input type="number" value="${product.stock}" style="width:50px;text-align:center;padding:0.4rem;border:1px solid #ddd;border-radius:4px;font-weight:600;" min="0" onchange="setStock(${product.id}, this.value)">
+                    <button style="background:#667eea;color:white;border:none;width:28px;height:28px;border-radius:4px;cursor:pointer;font-weight:600;" onclick="changeStock(${product.id}, 1)">+</button>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;">
+                <button class="admin-delete-btn" onclick="deleteProduct(${product.id})"><i class="ri-delete-bin-line"></i> Eliminar</button>
+                <button class="btn-save" style="padding:6px 10px;font-size:0.8rem;" onclick="toggleSale(${product.id})">${product.onSale ? 'Quitar oferta' : 'Marcar oferta'}</button>
+                ${product.discountPercent ? `<div style="display:flex;flex-direction:column;gap:4px;min-width:100px;">
+                    <button class="btn-save" style="padding:4px 8px;font-size:0.75rem;" onclick="editPromotion(${product.id})">Editar promo</button>
+                    <button class="btn-cancel" style="padding:4px 8px;font-size:0.75rem;" onclick="clearPromotion(${product.id})">Quitar promo</button>
+                </div>` : `<button class="btn-save" style="padding:6px 10px;font-size:0.8rem;" onclick="editPromotion(${product.id})">Editar promo</button>`}
+            </div>
+        </div>
+    `).join('');
+}
+
+function changeStock(productId, delta) { const product = products.find(p => p.id === productId); if (product) { product.stock = Math.max(0, product.stock + delta); saveProducts(); renderAdminProductsList(); renderProducts(); showToast('Stock actualizado'); } }
+function setStock(productId, value) { const product = products.find(p => p.id === productId); if (!product) return; const newStock = parseInt(value); if (!isNaN(newStock) && newStock >= 0) { product.stock = newStock; saveProducts(); renderAdminProductsList(); renderProducts(); } else { showToast('Stock inválido', 'error'); renderAdminProductsList(); } }
+
+function editPromotion(productId) {
+    const product = products.find(p => p.id === productId); if (!product) return;
+    const disc = prompt('Descuento (%) actual: ' + (product.discountPercent||0) + '. Ingresa nuevo descuento (0-100):', product.discountPercent||0);
+    if (disc === null) return;
+    const discountPercent = Math.max(0, Math.min(100, Number(disc) || 0));
+    const timeLimited = confirm('¿Quieres que la promoción sea por tiempo limitado? Acepta para sí.');
+    let expiresAt = null;
+    if (timeLimited) {
+        const val = prompt('Duración (número):', '1'); if (val === null) return; const v = Math.max(1, parseInt(val));
+        const unit = prompt('Unidad: minutes, hours, days, weeks', 'hours'); if (unit === null) return;
+        let ms = 0;
+        if (unit === 'minutes') ms = v * 60 * 1000;
+        if (unit === 'hours') ms = v * 60 * 60 * 1000;
+        if (unit === 'days') ms = v * 24 * 60 * 60 * 1000;
+        if (unit === 'weeks') ms = v * 7 * 24 * 60 * 60 * 1000;
+        expiresAt = Date.now() + ms;
+    }
+    product.discountPercent = discountPercent;
+    product.expiresAt = expiresAt;
+    saveProducts(); renderAdminProductsList(); renderProducts(); showToast('Promoción actualizada');
+}
+
+function clearPromotion(productId) { const product = products.find(p => p.id === productId); if (!product) return; product.discountPercent = 0; product.expiresAt = null; product.onSale = false; saveProducts(); renderAdminProductsList(); renderProducts(); showToast('Promoción removida'); }
+
+// Quick view
+function tokenize(text) {
+    return (text || '').toLowerCase().split(/[^a-z0-9áéíóúñ]+/g).filter(Boolean);
+}
+
+function computeSimilarByTech(product) {
+    const baseTokens = new Set(tokenize(product.techDesc));
+    const scored = products
+        .filter(p => p.id !== product.id)
+        .map(p => {
+            const tokens = tokenize(p.techDesc);
+            const common = tokens.filter(t => baseTokens.has(t));
+            return { p, score: common.length };
+        })
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score || Math.abs(a.p.price - product.price) - Math.abs(b.p.price - product.price))
+        .map(x => x.p);
+    return scored.slice(0, 3); // sugerir hasta 3 productos
+}
+
+function openQuickView(productId) {
+    const product = products.find(p => p.id === productId); if (!product) return;
+    const modal = document.getElementById('quickViewModal'); const content = document.getElementById('quickViewContent');
+    const images = (product.images && product.images.length) ? product.images : ['images/placeholder.svg'];
+    const similar = computeSimilarByTech(product).length ? computeSimilarByTech(product) : products.filter(p => p.id !== productId).slice(0,3);
+
+    content.innerHTML = `
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
+            <div style="flex:1;min-width:220px;position:relative;">
+                <button id="quickPrev" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:3;">◀</button>
+                <button id="quickNext" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:3;">▶</button>
+                <img id="quickMainImg" src="${images[0]}" alt="${product.name}" style="width:100%;height:320px;object-fit:cover;border-radius:8px;">
+                <div id="quickThumbs" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"></div>
+            </div>
+            <div style="flex:2;min-width:260px;">
+                <h2 style="margin-bottom:0.5rem;">${product.name} ${product.onSale ? '<span style="color:#ff6b6b;font-weight:700;">• OFERTA</span>' : ''}</h2>
+                <p style="color:#666;margin-bottom:0.5rem;">${product.description}</p>
+                <p style="font-weight:700;color:#333;margin-bottom:0.5rem;">${product.discountPercent ? `<span style="text-decoration:line-through;color:#999;margin-right:8px;">$${product.price.toFixed(2)}</span><span style="font-weight:700;color:#333;">$${(product.price*(1-(product.discountPercent/100))).toFixed(2)}</span>` : `$${product.price.toFixed(2)}`}</p>
+                <p style="color:#667eea;margin-bottom:1rem;">Stock: ${product.stock}</p>
+                <p style="font-size:0.9rem;color:#444;margin-bottom:1rem;"><strong>Descripción técnica:</strong> ${product.techDesc || '—'}</p>
+                <div style="display:flex;gap:0.6rem;"><button class="add-to-cart-btn" onclick="addToCart(${product.id})">Agregar al carrito</button><button class="btn-cancel" onclick="closeQuickView()">Cerrar</button></div>
+            </div>
+            <div style="flex-basis:100%;margin-top:1rem;"></div>
+            <div style="flex:1;min-width:220px;border-left:1px solid #eee;padding-left:1rem;">
+                <h4>Productos recomendados</h4>
+                ${similar.map(s => `<div style="padding:0.6rem 0;border-bottom:1px solid #f0f0f0;display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="openQuickView(${s.id})"><div style="display:flex;gap:0.6rem;align-items:center;"><img src="${s.images && s.images[0] ? s.images[0] : 'images/placeholder.svg'}" style="width:56px;height:40px;object-fit:cover;border-radius:6px;" /><div><strong>${s.name}</strong><div style="font-size:0.9rem;color:#666;">$${s.price.toFixed(2)}</div></div></div><div style="font-size:0.9rem;color:#667eea;">Ver</div></div>`).join('') || '<p style="color:#999;">No hay recomendaciones</p>'}
+            </div>
+        </div>
+    `;
+
+    let idx = 0; const imgEl = content.querySelector('#quickMainImg'); const prevBtn = content.querySelector('#quickPrev'); const nextBtn = content.querySelector('#quickNext'); const thumbsContainer = content.querySelector('#quickThumbs');
+    function showIndex(i) { idx = (i + images.length) % images.length; imgEl.src = images[idx]; highlightThumb(idx); }
+    function highlightThumb(i) { Array.from(thumbsContainer.children).forEach((el, j) => el.style.outline = j===i ? '2px solid #667eea' : 'none'); }
+    // build thumbnails
+    thumbsContainer.innerHTML = images.map((src, i) => `<img src="${src}" data-i="${i}" style="width:80px;height:60px;object-fit:cover;border-radius:6px;cursor:pointer;">`).join('');
+    Array.from(thumbsContainer.children).forEach(el => el.onclick = (e) => { const i = parseInt(el.getAttribute('data-i')); showIndex(i); clearInterval(modal._carouselInterval); });
+    function next() { showIndex(idx + 1); }
+    function prev() { showIndex(idx - 1); }
+
+    // autoplay every 2s
+    if (modal._carouselInterval) { clearInterval(modal._carouselInterval); }
+    modal._carouselInterval = setInterval(() => { next(); }, 2000);
+
+    nextBtn.onclick = () => { next(); clearInterval(modal._carouselInterval); };
+    prevBtn.onclick = () => { prev(); clearInterval(modal._carouselInterval); };
+    // highlight initial thumb
+    highlightThumb(0);
+
+    modal.classList.add('active');
+    modal.onclick = (e) => { if (e.target === modal) closeQuickView(); };
+}
+function closeQuickView() { const modal = document.getElementById('quickViewModal'); if (modal && modal._carouselInterval) { clearInterval(modal._carouselInterval); modal._carouselInterval = null; } document.getElementById('quickViewModal').classList.remove('active'); }
+
+// Password/admin modal
+function openAdminModal() { document.getElementById('passwordModal').classList.add('active'); }
+function closePasswordModal() { document.getElementById('passwordModal').classList.remove('active'); document.getElementById('passwordInput').value = ''; document.getElementById('errorMessage').classList.remove('show'); }
+function checkPassword() { const password = document.getElementById('passwordInput').value; if (password === ADMIN_PASSWORD) { closePasswordModal(); document.getElementById('adminModal').classList.add('active'); renderAdminProductsList(); } else { document.getElementById('errorMessage').classList.add('show'); } }
+
+// Sales history and recently added
+let salesHistory = [];
+let recentAdded = [];
+function loadHistories() {
+    const s = localStorage.getItem('salesHistory'); salesHistory = s ? JSON.parse(s) : [];
+    const r = localStorage.getItem('recentAdded'); recentAdded = r ? JSON.parse(r) : [];
+}
+function saveHistories() { localStorage.setItem('salesHistory', JSON.stringify(salesHistory)); localStorage.setItem('recentAdded', JSON.stringify(recentAdded)); }
+
+function renderSalesHistory() {
+    const container = document.getElementById('salesHistoryContent'); if (!container) return;
+    container.innerHTML = `<div class="modal-header"><h2>Historial de ventas</h2><button class="close-btn" onclick="closeSalesHistory()">&times;</button></div><div class="modal-body">` + (salesHistory.length ? salesHistory.map(s => `<div style="padding:0.8rem;border-bottom:1px solid #eee;"><strong>${s.name}</strong> — Cant: ${s.quantity} — Total: $${(s.total).toFixed(2)}<div style="font-size:0.85rem;color:#666;">${new Date(s.date).toLocaleString()}</div></div>`).join('') : '<p style="padding:1rem;color:#666;">No hay ventas registradas</p>') + `</div>`;
+}
+
+function renderRecentAdded() {
+    const container = document.getElementById('recentAddedContent'); if (!container) return;
+    container.innerHTML = `<div class="modal-header"><h2>Artículos recientemente agregados</h2><button class="close-btn" onclick="closeRecentAdded()">&times;</button></div><div class="modal-body">` + (recentAdded.length ? recentAdded.map(r => `<div style="display:flex;gap:0.8rem;padding:0.8rem;border-bottom:1px solid #eee;align-items:center;"><img src="${r.image || 'images/placeholder.svg'}" style="width:64px;height:48px;object-fit:cover;border-radius:6px;"/><div><strong>${r.name}</strong><div style="font-size:0.85rem;color:#666;">${new Date(r.date).toLocaleString()}</div></div></div>`).join('') : '<p style="padding:1rem;color:#666;">No hay artículos añadidos recientemente</p>') + `</div>`;
+}
+
+function openSalesHistory() { document.getElementById('salesHistoryModal').classList.add('active'); renderSalesHistory(); }
+function closeSalesHistory() { document.getElementById('salesHistoryModal').classList.remove('active'); }
+function openRecentAdded() { document.getElementById('recentAddedModal').classList.add('active'); renderRecentAdded(); }
+function closeRecentAdded() { document.getElementById('recentAddedModal').classList.remove('active'); }
+
+// Toast
+function showToast(message, type = 'success') { const toast = document.getElementById('toast'); if (!toast) return; toast.textContent = message; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3000); }
+
+// Events
+function setupEventListeners() {
+    document.getElementById('cartIcon')?.addEventListener('click', () => document.getElementById('cartModal')?.classList.add('active'));
+    document.getElementById('closeCartBtn')?.addEventListener('click', () => document.getElementById('cartModal')?.classList.remove('active'));
+    document.getElementById('checkoutBtn')?.addEventListener('click', () => { if (cart.length > 0) {
+        // registrar ventas
+        cart.forEach(item => {
+            const entry = { id: item.id, name: item.name, quantity: item.quantity, price: item.price, total: item.price * item.quantity, date: new Date().toISOString() };
+            salesHistory.unshift(entry);
+        });
+        // mantener tamaño razonable
+        salesHistory = salesHistory.slice(0, 500);
+        saveHistories();
+        showToast('¡Compra realizada exitosamente!'); cart = []; saveCart(); updateCartUI(); renderProducts(); document.getElementById('cartModal')?.classList.remove('active'); } });
+    document.getElementById('adminBtn')?.addEventListener('click', openAdminModal);
+    document.getElementById('closePasswordBtn')?.addEventListener('click', closePasswordModal);
+    document.getElementById('passwordInput')?.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkPassword(); });
+    document.getElementById('submitPasswordBtn')?.addEventListener('click', checkPassword);
+    document.getElementById('closeAdminBtn')?.addEventListener('click', () => document.getElementById('adminModal')?.classList.remove('active'));
+    document.getElementById('closeAdminBtn2')?.addEventListener('click', () => document.getElementById('adminModal')?.classList.remove('active'));
+    document.getElementById('addProductBtn')?.addEventListener('click', addProduct);
+    document.getElementById('productName')?.addEventListener('keypress', (e) => { if (e.key === 'Enter') addProduct(); });
+    // Search
+    document.getElementById('globalSearch')?.addEventListener('input', () => renderProducts());
+    document.getElementById('adminSearch')?.addEventListener('input', () => renderAdminProductsList());
+    document.getElementById('salesHistoryBtn')?.addEventListener('click', openSalesHistory);
+    document.getElementById('recentAddedBtn')?.addEventListener('click', openRecentAdded);
+}
+
+// Start
+init();
